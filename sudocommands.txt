@@ -1,0 +1,3 @@
+sudo systemctl stop taskbot — stop
+sudo systemctl restart taskbot — restart (after code changes)
+sudo journalctl -u taskbot -f — live logs
