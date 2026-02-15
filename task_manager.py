@@ -1,5 +1,5 @@
 from database import add_task, add_recurring_task, complete_task, delete_task, get_tasks
-from datetime import datetime
+from datetime import datetime, date
 
 
 def handle_action(parsed: dict) -> str:
@@ -78,7 +78,34 @@ def _handle_list(parsed: dict) -> str:
         filter_category=filter_category
     )
 
-    if not tasks:
+    # Get recurring previews for the date range
+    start_date, end_date = _get_date_range(list_filter, filter_days)
+    previews = []
+    if start_date and end_date:
+        from recurring import get_recurring_previews
+        previews = get_recurring_previews(start_date, end_date, filter_category)
+
+        # Remove previews that already exist as real tasks — pending OR completed (avoid duplicates)
+        real_task_keys = set()
+        for task in tasks:
+            if task["due_date"]:
+                real_task_keys.add((task["title"], task["due_date"]))
+
+        # Also check completed tasks for today's date range
+        from database import get_connection
+        conn = get_connection()
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT title, due_date FROM tasks WHERE status = 'done' AND due_date >= ? AND due_date <= ?",
+            (start_date.isoformat(), end_date.isoformat())
+        )
+        for row in cursor.fetchall():
+            real_task_keys.add((row["title"], row["due_date"]))
+        conn.close()
+
+        previews = [p for p in previews if (p["title"], p["due_date"]) not in real_task_keys]
+
+    if not tasks and not previews:
         filter_label = _get_filter_label(list_filter, filter_days, filter_category)
         return f"📭 No pending tasks {filter_label}."
 
@@ -86,6 +113,7 @@ def _handle_list(parsed: dict) -> str:
     filter_label = _get_filter_label(list_filter, filter_days, filter_category)
     lines = [f"📋 Tasks {filter_label}:\n"]
 
+    # Real tasks first
     for task in tasks:
         due_str = ""
         if task["due_date"]:
@@ -94,6 +122,13 @@ def _handle_list(parsed: dict) -> str:
 
         category_emoji = _category_emoji(task["category"])
         lines.append(f"  {category_emoji} #{task['id']} {task['title']}{due_str}")
+
+    # Recurring previews
+    for preview in previews:
+        due_date_obj = datetime.strptime(preview["due_date"], "%Y-%m-%d")
+        due_str = due_date_obj.strftime('%a %d %b')
+        category_emoji = _category_emoji(preview["category"])
+        lines.append(f"  {category_emoji} 🔁 {preview['title']} — {due_str} (recurring)")
 
     return "\n".join(lines)
 
@@ -138,6 +173,39 @@ def _get_filter_label(filter_type, filter_days=None, filter_category=None):
         label += f" [{filter_category}]"
 
     return label
+
+
+def _get_date_range(filter_type, filter_days=None):
+    """Convert a filter type into a start_date and end_date for recurring previews"""
+    from datetime import timedelta
+    today = date.today()
+
+    if filter_type == "today":
+        return today, today
+
+    elif filter_type == "tomorrow":
+        tomorrow = today + timedelta(days=1)
+        return tomorrow, tomorrow
+
+    elif filter_type == "this_week":
+        days_until_sunday = 6 - today.weekday()
+        end_of_week = today + timedelta(days=days_until_sunday)
+        return today, end_of_week
+
+    elif filter_type == "next_week":
+        days_until_next_monday = 7 - today.weekday()
+        next_monday = today + timedelta(days=days_until_next_monday)
+        next_sunday = next_monday + timedelta(days=6)
+        return next_monday, next_sunday
+
+    elif filter_type == "next_n_days" and filter_days:
+        end_date = today + timedelta(days=filter_days)
+        return today, end_date
+
+    elif filter_type == "overdue":
+        return None, None  # No previews for overdue
+
+    return None, None
 
 
 def _category_emoji(category):

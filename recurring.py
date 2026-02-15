@@ -1,5 +1,5 @@
 from database import get_recurring_tasks, add_task, get_connection
-from datetime import date
+from datetime import date, timedelta
 
 
 def generate_recurring_tasks_for_today():
@@ -34,6 +34,49 @@ def generate_recurring_tasks_for_today():
                 category=task["category"],
                 recurring_task_id=task["id"]
             )
+
+
+def get_recurring_previews(start_date, end_date, filter_category=None):
+    """Generate preview entries for recurring tasks within a date range.
+    These are NOT stored in the database — just computed on the fly."""
+    recurring = get_recurring_tasks()
+    previews = []
+
+    for task in recurring:
+        # Apply category filter if specified
+        if filter_category and task["category"] != filter_category:
+            continue
+
+        current = start_date
+        while current <= end_date:
+            day_name = current.strftime("%A").lower()
+            day_of_month = current.day
+            should_show = False
+
+            if task["recurrence_type"] == "daily":
+                should_show = True
+
+            elif task["recurrence_type"] == "weekly":
+                days = task["recurrence_days"]
+                if days:
+                    active_days = [d.strip().lower() for d in days.split(",")]
+                    should_show = day_name in active_days
+
+            elif task["recurrence_type"] == "monthly":
+                if task["recurrence_date"] == day_of_month:
+                    should_show = True
+
+            if should_show:
+                previews.append({
+                    "title": task["title"],
+                    "due_date": current.isoformat(),
+                    "category": task["category"],
+                    "is_preview": True
+                })
+
+            current += timedelta(days=1)
+
+    return previews
 
 
 def _already_created_today(recurring_task_id, today_str):
