@@ -2,3 +2,14 @@ sudo systemctl stop taskbot — stop
 sudo systemctl restart taskbot — restart (after code changes)
 sudo journalctl -u taskbot -f — live logs
 sudo systemctl status taskbot - check status
+
+ssh -i ~/.ssh/oracle.key opc@140.245.232.97  #to connect to your oracle server, public ip
+
+# Setting DNS txt record manually
+curl "https://www.duckdns.org/update?domains=dd-taskbot&token=72c9ee86-dc39-4773-b039-775f76619f86&txt=wBUzLkbTlZOAPaEkcKthRNGvWaYes6ovxbFoAwNNV-A&verbose=true"
+
+
+Certificate is saved at: /etc/letsencrypt/live/dd-taskbot.duckdns.org/fullchain.pem
+Key is saved at:         /etc/letsencrypt/live/dd-taskbot.duckdns.org/privkey.pem
+
+
